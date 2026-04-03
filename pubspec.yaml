@@ -1,0 +1,54 @@
+name: smart_rescue_app
+description: Smart Rescue Robot Control App
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management
+  provider: ^6.1.1
+
+  # Typography
+  google_fonts: ^6.1.0
+
+  # MQTT setup
+  mqtt_client: ^10.1.1
+
+  cupertino_icons: ^1.0.8
+
+  # Voice recognition & feedback
+  speech_to_text: ^6.5.1
+  flutter_tts: ^4.2.2
+
+  # Data Visualization
+  fl_chart: ^0.70.2
+
+  # Telephony & Launchers
+  url_launcher: ^6.2.5
+
+  # Maps & Location
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+  geolocator: ^11.0.1
+
+  # Permissions
+  permission_handler: ^11.0.1
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+
+flutter:
+
+  uses-material-design: true
