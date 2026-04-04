@@ -12,27 +12,27 @@ class CustomDPad extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const _DPadButton(icon: Icons.keyboard_arrow_up, command: 'forward'),
+        const _DPadButton(iconEmoji: "⬆️", command: 'forward'),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const _DPadButton(icon: Icons.keyboard_arrow_left, command: 'left'),
+            const _DPadButton(iconEmoji: "⬅️", command: 'left'),
             const SizedBox(width: 80), // Space for center
-            const _DPadButton(icon: Icons.keyboard_arrow_right, command: 'right'),
+            const _DPadButton(iconEmoji: "➡️", command: 'right'),
           ],
         ),
         const SizedBox(height: 16),
-        const _DPadButton(icon: Icons.keyboard_arrow_down, command: 'back'),
+        const _DPadButton(iconEmoji: "⬇️", command: 'back'),
       ],
     );
   }
 }
 
 class _DPadButton extends StatefulWidget {
-  final IconData icon;
+  final String iconEmoji;
   final String command;
-  const _DPadButton({required this.icon, required this.command});
+  const _DPadButton({required this.iconEmoji, required this.command});
 
   @override
   State<_DPadButton> createState() => __DPadButtonState();
@@ -65,7 +65,12 @@ class __DPadButtonState extends State<_DPadButton> {
           width: 60,
           height: 60,
           decoration: AppTheme.glowDecoration(color: AppTheme.neonBlue, isCircle: true),
-          child: Icon(widget.icon, color: AppTheme.neonBlue, size: 32),
+          child: Center(
+            child: Text(
+              widget.iconEmoji,
+              style: const TextStyle(fontSize: 28),
+            ),
+          ),
         ),
       ),
     );

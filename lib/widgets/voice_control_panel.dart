@@ -112,17 +112,18 @@ class _VoiceControlPanelState extends State<VoiceControlPanel> {
                 color: _isListening ? AppTheme.warningYellow : AppTheme.neonPurple,
                 isCircle: true
              ),
-             child: Icon(
-                _isListening ? Icons.mic : Icons.mic_none,
-                size: 48,
-                color: _isListening ? AppTheme.warningYellow : AppTheme.neonPurple,
+             child: Center(
+               child: Text(
+                 _isListening ? "🎙️" : "🎤",
+                 style: const TextStyle(fontSize: 40),
+               ),
              ),
           ),
         ),
         const SizedBox(height: 24),
         GlassContainer(
           width: double.infinity,
-          borderColor: AppTheme.neonPurple.withValues(alpha: 0.5),
+          borderColor: AppTheme.neonPurple.withOpacity(0.5),
           child: Text(
             _text,
             textAlign: TextAlign.center,

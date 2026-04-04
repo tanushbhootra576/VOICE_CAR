@@ -14,12 +14,12 @@ class EmergencyStopButton extends StatelessWidget {
         width: 120,
         height: 120,
         decoration: BoxDecoration(
-          color: AppTheme.dangerRed.withValues(alpha: 0.2),
+          color: AppTheme.dangerRed.withOpacity(0.2),
           shape: BoxShape.circle,
           border: Border.all(color: AppTheme.dangerRed, width: 4),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.dangerRed.withValues(alpha: 0.6),
+              color: AppTheme.dangerRed.withOpacity(0.6),
               blurRadius: 30,
               spreadRadius: 5,
             ),
