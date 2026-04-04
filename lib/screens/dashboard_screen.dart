@@ -81,16 +81,14 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
               Row(
                 children: [
                   IconButton(
-                    iconSize: 20,
-                    icon: Icon(
-                      provider.isFlashlightOn ? Icons.flashlight_on : Icons.flashlight_off,
-                      color: provider.isFlashlightOn ? AppTheme.neonCyan : Colors.white70,
-                    ),
+                    iconSize: 22,
+                    // Bulletproof emoji icons for web
+                    icon: Text(provider.isFlashlightOn ? "🔦" : "💡", style: const TextStyle(fontSize: 20)),
                     onPressed: () => provider.toggleFlashlight(),
                   ),
                   IconButton(
-                    iconSize: 20,
-                    icon: const Icon(Icons.settings, color: Colors.white70),
+                    iconSize: 22,
+                    icon: const Text("⚙️", style: TextStyle(fontSize: 20)),
                     onPressed: () => _showSettingsDialog(context, provider),
                   ),
                 ],
@@ -196,7 +194,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                 title: "DISTANCE",
                 value: provider.distance.toStringAsFixed(1),
                 unit: "cm",
-                icon: Icons.radar,
+                iconEmoji: "📡", // Bulletproof
                 statusColor: provider.distance < 15 ? AppTheme.dangerRed : AppTheme.neonBlue,
                 history: provider.distanceHistory,
               ),
@@ -204,7 +202,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                 title: "GAS LEVEL",
                 value: provider.gasLevel.toStringAsFixed(1),
                 unit: "%",
-                icon: Icons.air,
+                iconEmoji: "💨", // Bulletproof
                 statusColor: provider.gasLevel > 60 ? AppTheme.dangerRed : (provider.gasLevel > 30 ? AppTheme.warningYellow : AppTheme.safeGreen),
                 history: provider.gasHistory,
               ),
@@ -212,14 +210,14 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                 title: "FIRE DETECT",
                 value: provider.fireDetected ? "ALERT" : "SAFE",
                 unit: "",
-                icon: Icons.local_fire_department,
+                iconEmoji: "🔥", // Bulletproof
                 statusColor: provider.fireDetected ? AppTheme.dangerRed : AppTheme.safeGreen,
               ),
               SensorCard(
                 title: "TEMP",
                 value: provider.temperature.toStringAsFixed(1),
                 unit: "°C",
-                icon: Icons.thermostat,
+                iconEmoji: "🌡️", // Bulletproof
                 statusColor: provider.temperature > 50 ? AppTheme.dangerRed : AppTheme.neonBlue,
                 history: provider.tempHistory,
               ),
@@ -500,7 +498,7 @@ class _PulseAlertBannerState extends State<_PulseAlertBanner> with SingleTickerP
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(widget.isFire ? Icons.local_fire_department : Icons.warning, color: Colors.white, size: isMobile ? 22 : 28),
+            Text(widget.isFire ? "🔥" : "⚠️", style: TextStyle(fontSize: isMobile ? 22 : 28)),
             const SizedBox(width: 8),
             Flexible(
                child: Text(

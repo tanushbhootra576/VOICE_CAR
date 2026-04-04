@@ -7,7 +7,7 @@ class SensorCard extends StatelessWidget {
   final String title;
   final String value;
   final String unit;
-  final IconData icon;
+  final String iconEmoji; // Use emoji as bulletproof fallback
   final Color statusColor;
   final List<double>? history;
 
@@ -16,8 +16,8 @@ class SensorCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.unit,
-    required this.icon,
-    this.statusColor = AppTheme.neonBlue,
+    required this.iconEmoji,
+    required this.statusColor,
     this.history,
   });
 
@@ -32,7 +32,11 @@ class SensorCard extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: statusColor, size: isMobile ? 24 : 36),
+          // Using emoji as a bulletproof icon fallback for web
+          Text(
+            iconEmoji,
+            style: TextStyle(fontSize: isMobile ? 24 : 32),
+          ),
           SizedBox(height: isMobile ? 4 : 12),
           Text(
             title,
