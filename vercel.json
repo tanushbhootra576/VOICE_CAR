@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "public": true,
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/build/web/$1" }
+  ],
+  "redirects": [
+    { "source": "/", "destination": "/build/web/index.html", "permanent": true }
+  ]
+}
