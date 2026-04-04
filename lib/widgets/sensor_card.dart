@@ -26,8 +26,8 @@ class SensorCard extends StatelessWidget {
     final isMobile = MediaQuery.of(context).size.width < 500;
 
     return GlassContainer(
-      glowColor: statusColor.withValues(alpha: 0.5),
-      borderColor: statusColor.withValues(alpha: 0.5),
+      glowColor: statusColor.withOpacity(0.5),
+      borderColor: statusColor.withOpacity(0.5),
       padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 16, horizontal: 12),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -94,7 +94,7 @@ class SensorCard extends StatelessWidget {
                       dotData: const FlDotData(show: false),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: statusColor.withValues(alpha: 0.1),
+                        color: statusColor.withOpacity(0.1),
                       ),
                     ),
                   ],

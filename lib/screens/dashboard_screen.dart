@@ -106,10 +106,10 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                     color: provider.physicalState == PhysicalState.moving 
-                        ? AppTheme.neonBlue.withValues(alpha: 0.2) 
-                        : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed.withValues(alpha: 0.2) : Colors.white10),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white30))
+                    ? AppTheme.neonBlue.withOpacity(0.2) 
+                    : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed.withOpacity(0.2) : Colors.white10),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white30))
                 ),
                 child: Text(
                     provider.physicalState.name.toUpperCase(),
@@ -177,8 +177,10 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
   Widget _buildSensorGrid(RobotProvider provider) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth < 450 ? 1 : 2;
-        final aspectRatio = constraints.maxWidth < 450 ? 2.5 : 1.2;
+        // More aggressive breakpoint for modern phones
+        final isMobileGrid = constraints.maxWidth < 650;
+        final crossAxisCount = isMobileGrid ? 1 : 2;
+        final aspectRatio = isMobileGrid ? 3.0 : 1.2;
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -244,7 +246,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: _controlMode == 0 ? AppTheme.neonBlue.withValues(alpha: 0.2) : Colors.transparent,
+                  color: _controlMode == 0 ? AppTheme.neonBlue.withOpacity(0.2) : Colors.transparent,
                   borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
                   border: Border(
                      bottom: BorderSide(
