@@ -23,24 +23,26 @@ class SensorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 500;
+
     return GlassContainer(
       glowColor: statusColor.withValues(alpha: 0.5),
       borderColor: statusColor.withValues(alpha: 0.5),
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 16, horizontal: 12),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: statusColor, size: 36),
-          const SizedBox(height: 12),
+          Icon(icon, color: statusColor, size: isMobile ? 24 : 36),
+          SizedBox(height: isMobile ? 4 : 12),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white70,
-              fontSize: 14,
+              fontSize: isMobile ? 12 : 14,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: isMobile ? 4 : 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -50,7 +52,7 @@ class SensorCard extends StatelessWidget {
                 value,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 24,
+                  fontSize: isMobile ? 20 : 24,
                   fontWeight: FontWeight.bold,
                   shadows: [
                     Shadow(
@@ -64,17 +66,17 @@ class SensorCard extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 unit,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white54,
-                  fontSize: 14,
+                  fontSize: isMobile ? 12 : 14,
                 ),
               ),
             ],
           ),
           if (history != null && history!.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: isMobile ? 8 : 16),
             SizedBox(
-              height: 40,
+              height: isMobile ? 30 : 40,
               child: LineChart(
                 LineChartData(
                   gridData: const FlGridData(show: false),

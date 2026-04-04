@@ -40,76 +40,102 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       statusColor = AppTheme.warningYellow;
     }
 
+    final isMobile = MediaQuery.of(context).size.width < 500;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         children: [
-          // Connection Status
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: statusColor, blurRadius: 10, spreadRadius: 2),
-                  ],
-                ),
-              ),
+              // Connection Status
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: statusColor, blurRadius: 10, spreadRadius: 2),
+                      ],
+                    ),
+                  ),
 
-              const SizedBox(width: 8),
-              Text(
-                status,
-                style: TextStyle(
-                  color: statusColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
-                ),
+                  const SizedBox(width: 6),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+              
+              // Flashlight & Settings
+              Row(
+                children: [
+                  IconButton(
+                    iconSize: 20,
+                    icon: Icon(
+                      provider.isFlashlightOn ? Icons.flashlight_on : Icons.flashlight_off,
+                      color: provider.isFlashlightOn ? AppTheme.neonCyan : Colors.white70,
+                    ),
+                    onPressed: () => provider.toggleFlashlight(),
+                  ),
+                  IconButton(
+                    iconSize: 20,
+                    icon: const Icon(Icons.settings, color: Colors.white70),
+                    onPressed: () => _showSettingsDialog(context, provider),
+                  ),
+                ],
               ),
             ],
           ),
-          // Physics/Robot Status Indicator
-          Container(
-             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-             decoration: BoxDecoration(
-                color: provider.physicalState == PhysicalState.moving 
-                    ? AppTheme.neonBlue.withValues(alpha: 0.2) 
-                    : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed.withValues(alpha: 0.2) : Colors.white10),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white30))
-             ),
-             child: Text(
-                provider.physicalState.name.toUpperCase(),
-                style: TextStyle(
-                   color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white70),
-                   fontSize: 12,
-                   fontWeight: FontWeight.bold
-                ),
-             ),
-          ),
-          // Auto Mode Switch & Settings
+          const SizedBox(height: 4),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text("AUTO MODE"),
-              Switch(
-                value: provider.isAutoMode,
-                activeThumbColor: AppTheme.neonBlue,
-                onChanged: (val) => provider.toggleAutoMode(val),
-              ),
-              IconButton(
-                icon: const Icon(Icons.settings, color: Colors.white70),
-                onPressed: () => _showSettingsDialog(context, provider),
-              ),
-              IconButton(
-                icon: Icon(
-                  provider.isFlashlightOn ? Icons.flashlight_on : Icons.flashlight_off,
-                  color: provider.isFlashlightOn ? AppTheme.neonCyan : Colors.white70,
+              // Physics/Robot Status Indicator (Smaller for mobile)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                    color: provider.physicalState == PhysicalState.moving 
+                        ? AppTheme.neonBlue.withValues(alpha: 0.2) 
+                        : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed.withValues(alpha: 0.2) : Colors.white10),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white30))
                 ),
-                onPressed: () => provider.toggleFlashlight(),
+                child: Text(
+                    provider.physicalState.name.toUpperCase(),
+                    style: TextStyle(
+                       color: provider.physicalState == PhysicalState.moving ? AppTheme.neonBlue : (provider.physicalState == PhysicalState.danger ? AppTheme.dangerRed : Colors.white70),
+                       fontSize: 10,
+                       fontWeight: FontWeight.bold
+                    ),
+                ),
+              ),
+              
+              // Auto Mode Switch (More compact)
+              Row(
+                children: [
+                  const Text("AUTO MODE", style: TextStyle(fontSize: 10, color: Colors.white70)),
+                  const SizedBox(width: 4),
+                  Transform.scale(
+                    scale: 0.8,
+                    child: Switch(
+                      value: provider.isAutoMode,
+                      activeThumbColor: AppTheme.neonBlue,
+                      activeTrackColor: AppTheme.neonBlue.withValues(alpha: 0.3),
+                      onChanged: (val) => provider.toggleAutoMode(val),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -149,49 +175,56 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
   }
 
   Widget _buildSensorGrid(RobotProvider provider) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: GridView.count(
-        crossAxisCount: 2,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 1.2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          SensorCard(
-            title: "DISTANCE",
-            value: provider.distance.toStringAsFixed(1),
-            unit: "cm",
-            icon: Icons.radar,
-            statusColor: provider.distance < 15 ? AppTheme.dangerRed : AppTheme.neonBlue,
-            history: provider.distanceHistory,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth < 450 ? 1 : 2;
+        final aspectRatio = constraints.maxWidth < 450 ? 2.5 : 1.2;
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: GridView.count(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            childAspectRatio: aspectRatio,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              SensorCard(
+                title: "DISTANCE",
+                value: provider.distance.toStringAsFixed(1),
+                unit: "cm",
+                icon: Icons.radar,
+                statusColor: provider.distance < 15 ? AppTheme.dangerRed : AppTheme.neonBlue,
+                history: provider.distanceHistory,
+              ),
+              SensorCard(
+                title: "GAS LEVEL",
+                value: provider.gasLevel.toStringAsFixed(1),
+                unit: "%",
+                icon: Icons.air,
+                statusColor: provider.gasLevel > 60 ? AppTheme.dangerRed : (provider.gasLevel > 30 ? AppTheme.warningYellow : AppTheme.safeGreen),
+                history: provider.gasHistory,
+              ),
+              SensorCard(
+                title: "FIRE DETECT",
+                value: provider.fireDetected ? "ALERT" : "SAFE",
+                unit: "",
+                icon: Icons.local_fire_department,
+                statusColor: provider.fireDetected ? AppTheme.dangerRed : AppTheme.safeGreen,
+              ),
+              SensorCard(
+                title: "TEMP",
+                value: provider.temperature.toStringAsFixed(1),
+                unit: "°C",
+                icon: Icons.thermostat,
+                statusColor: provider.temperature > 50 ? AppTheme.dangerRed : AppTheme.neonBlue,
+                history: provider.tempHistory,
+              ),
+            ],
           ),
-          SensorCard(
-            title: "GAS LEVEL",
-            value: provider.gasLevel.toStringAsFixed(1),
-            unit: "%",
-            icon: Icons.air,
-            statusColor: provider.gasLevel > 60 ? AppTheme.dangerRed : (provider.gasLevel > 30 ? AppTheme.warningYellow : AppTheme.safeGreen),
-            history: provider.gasHistory,
-          ),
-          SensorCard(
-            title: "FIRE DETECT",
-            value: provider.fireDetected ? "ALERT" : "SAFE",
-            unit: "",
-            icon: Icons.local_fire_department,
-            statusColor: provider.fireDetected ? AppTheme.dangerRed : AppTheme.safeGreen,
-          ),
-          SensorCard(
-            title: "TEMP",
-            value: provider.temperature.toStringAsFixed(1),
-            unit: "°C",
-            icon: Icons.thermostat,
-            statusColor: provider.temperature > 50 ? AppTheme.dangerRed : AppTheme.neonBlue,
-            history: provider.tempHistory,
-          ),
-        ],
-      ),
+        );
+      }
     );
   }
 
@@ -443,12 +476,14 @@ class _PulseAlertBannerState extends State<_PulseAlertBanner> with SingleTickerP
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 500;
+
     return FadeTransition(
       opacity: _controller,
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(isMobile ? 8 : 12),
         decoration: BoxDecoration(
           color: widget.color.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(12),
@@ -463,11 +498,14 @@ class _PulseAlertBannerState extends State<_PulseAlertBanner> with SingleTickerP
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(widget.isFire ? Icons.local_fire_department : Icons.warning, color: Colors.white, size: 28),
+            Icon(widget.isFire ? Icons.local_fire_department : Icons.warning, color: Colors.white, size: isMobile ? 22 : 28),
             const SizedBox(width: 8),
-            Text(
-              widget.title,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+            Flexible(
+               child: Text(
+                 widget.title,
+                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: isMobile ? 14 : 18),
+                 overflow: TextOverflow.ellipsis,
+               ),
             ),
           ],
         ),
