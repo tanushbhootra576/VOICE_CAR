@@ -8,6 +8,7 @@ import '../widgets/voice_control_panel.dart';
 import '../widgets/emergency_stop_button.dart';
 import '../widgets/radar_visualizer.dart';
 import '../widgets/map_viewer.dart';
+// Smart Rescue Bot Dashboard - Main Interface
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
