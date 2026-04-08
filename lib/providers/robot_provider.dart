@@ -46,7 +46,18 @@ class RobotProvider extends ChangeNotifier {
   final List<AlertLog> _alertHistory = [];
 
   // GPS & Emergency Logic
-  Position? _currentLocation;
+  Position? _currentLocation = Position(
+    latitude: 12.8406,
+    longitude: 80.1534,
+    timestamp: DateTime.now(),
+    accuracy: 100.0,
+    altitude: 0.0,
+    altitudeAccuracy: 0.0,
+    heading: 0.0,
+    headingAccuracy: 0.0,
+    speed: 0.0,
+    speedAccuracy: 0.0
+  );
   String emergencyNumber = "911"; // Default emergency number
   DateTime? _lastEmergencyCallTime;
 
@@ -63,28 +74,36 @@ class RobotProvider extends ChangeNotifier {
   }
 
   Future<void> _initLocationTracking() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return;
 
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return;
-    }
-    
-    if (permission == LocationPermission.deniedForever) return;
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return;
+      }
+      
+      if (permission == LocationPermission.deniedForever) return;
 
-    // Get initial position
-    _currentLocation = await Geolocator.getCurrentPosition();
-    notifyListeners();
-
-    // Listen to location updates
-    Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best)
-    ).listen((Position position) {
-      _currentLocation = position;
+      // Get initial position
+      Position pos = await Geolocator.getCurrentPosition()
+          .timeout(const Duration(seconds: 5));
+      _currentLocation = pos;
       notifyListeners();
-    });
+
+      // Listen to location updates
+      Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.best)
+      ).listen((Position position) {
+        _currentLocation = position;
+        notifyListeners();
+      });
+    } catch (e) {
+      log("Geolocator Error: $e");
+      // Fallback location already set
+      notifyListeners();
+    }
   }
 
   // Getters
@@ -324,10 +343,10 @@ class RobotProvider extends ChangeNotifier {
     final double lng = _currentLocation!.longitude;
     final Uri googleMapsSearchUrl = Uri.parse("https://www.google.com/maps/search/$query/@$lat,$lng,14z");
     
-    if (await canLaunchUrl(googleMapsSearchUrl)) {
-      await launchUrl(googleMapsSearchUrl, mode: LaunchMode.externalApplication);
-    } else {
-      log("Could not launch Google Maps search.");
+    try {
+      await launchUrl(googleMapsSearchUrl);
+    } catch (e) {
+      log("Could not launch Google Maps search: $e");
     }
   }
 
@@ -337,10 +356,10 @@ class RobotProvider extends ChangeNotifier {
     final double lng = _currentLocation!.longitude;
     final Uri url = Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lng");
     
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } else {
-      log("Could not open Google Maps.");
+    try {
+      await launchUrl(url);
+    } catch (e) {
+      log("Could not open Google Maps: $e");
     }
   }
 

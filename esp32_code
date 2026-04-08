@@ -2,486 +2,305 @@
 #include <PubSubClient.h>
 #include <DHT.h>
 #include <ESP32Servo.h>
-#include <HTTPClient.h>
 
-// --- WIFI & MQTT CONFIGURATION ---
+// --- WIFI & MQTT ---
 const char* ssid = "Somil's A35";
 const char* password = "somil@12";
 const char* mqtt_server = "broker.emqx.io";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
-
-// MQTT Topics
 const char* topic_sensors = "smartbot/sensors";
 const char* topic_control = "smartbot/control";
 
-// MOTOR PINS
+// --- PIN DEFINITIONS ---
 #define IN1 25
 #define IN2 26
 #define IN3 27
 #define IN4 14
-
-// PWM SETTINGS
-const int freq = 5000;
-const int res = 8; // 0-255
-const int LEFT_CH1 = 0;
-const int LEFT_CH2 = 1;
-const int RIGHT_CH1 = 2;
-const int RIGHT_CH2 = 3;
-
-int currentSpeed = 255; // 0-255
-
-// ULTRASONIC
 #define TRIG 5
 #define ECHO 18
-
-// SERVO
 #define SERVO_PIN 4
-Servo scanServo;
-
-// GAS SENSOR (ANALOG)
 #define GAS_PIN 32
-
-// FLAME SENSOR (DIGITAL)
-#define FLAME_PIN 35
-
-// DHT SENSOR
+#define FLAME_PIN 35 
 #define DHTPIN 21
-#define DHTTYPE DHT11
+
+
+
+// CHANGE THIS TO DHT22 IF YOUR SENSOR IS WHITE
+#define DHTTYPE DHT11 
+
+// --- OBJECTS & GLOBALS ---
+Servo scanServo;
 DHT dht(DHTPIN, DHTTYPE);
 
-enum Motion { STOPPED, FORWARD, BACKWARD };
+enum Motion { STOPPED, FORWARD, BACKWARD, LEFT, RIGHT, FWD_LEFT, FWD_RIGHT, BWD_LEFT, BWD_RIGHT };
 Motion currentMotion = STOPPED;
 
-// Increased slightly to account for physical braking momentum
-const int SAFE_DISTANCE = 25; 
+const int SAFE_DISTANCE = 20; 
+int gasBaseline = 0; 
+const int GAS_DANGER_SPIKE = 200; 
 
+bool isEvading = false; 
+bool isParalyzed = false; 
 
-// TIMERS
 unsigned long lastDataSendTime = 0;
-unsigned long lastDHTReadTime = 0; // Timer for DHT sensor
+unsigned long lastDHTReadTime = 0;
+unsigned long lastMqttReconnectAttempt = 0;
+unsigned long lastPingTime = 0; 
 
-// Global variables to store the last known temp/hum/location
-float currentTemp = 0.0;
-float currentHum = 0.0;
-float robotLat = 0.0;
-float robotLon = 0.0;
+long currentDistance = 400; 
+float currentTemp = 0.0, currentHum = 0.0;
+float robotLat = 0.0, robotLon = 0.0; 
 
-////////////////////////////////////////////////////////
+// --- MOTOR CONTROL ---
+void stopMotors()    { digitalWrite(IN1, LOW); digitalWrite(IN2, LOW);  digitalWrite(IN3, LOW); digitalWrite(IN4, LOW); }
+void moveForward()   { digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH); digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH); }
+void moveBackward()  { digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW); }
+void turnLeft()      { digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH); digitalWrite(IN3, LOW); digitalWrite(IN4, LOW);  }
+void turnRight()     { digitalWrite(IN1, LOW); digitalWrite(IN2, LOW);  digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH); }
+void driveFwdLeft()  { digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH); digitalWrite(IN3, LOW); digitalWrite(IN4, LOW);  } 
+void driveFwdRight() { digitalWrite(IN1, LOW); digitalWrite(IN2, LOW);  digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH); } 
+void driveBwdLeft()  { digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); digitalWrite(IN3, LOW); digitalWrite(IN4, LOW);  } 
+void driveBwdRight() { digitalWrite(IN1, LOW); digitalWrite(IN2, LOW);  digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW); } 
 
-void setup_wifi() {
-  delay(10);
-  Serial.println();
-  Serial.print("Connecting to ");
-  Serial.println(ssid);
-
-  WiFi.begin(ssid, password);
-
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-
-  Serial.println("");
-  Serial.println("WiFi connected");
-  Serial.println("IP address: ");
-  Serial.println(WiFi.localIP());
-
-  // Wait briefly for network to stabilize
-  delay(1000);
-
-  // FETCH LOCATION VIA WIFI IP
-  Serial.println("Fetching Location via WiFi IP...");
-  HTTPClient http;
-  http.begin("http://ip-api.com/json/");
-  int httpCode = http.GET();
-  if (httpCode > 0) {
-    String payload = http.getString();
-    
-    // Quick string parsing for lat and lon
-    int latIndex = payload.indexOf("\"lat\":") + 6;
-    int lonIndex = payload.indexOf("\"lon\":") + 6;
-    
-    if (latIndex > 5 && lonIndex > 5) {
-      int latEnd = payload.indexOf(",", latIndex);
-      int lonEnd = payload.indexOf(",", lonIndex);
-      robotLat = payload.substring(latIndex, latEnd).toFloat();
-      robotLon = payload.substring(lonIndex, lonEnd).toFloat();
-      Serial.print("Location Extracted: LAT: ");
-      Serial.print(robotLat, 5);
-      Serial.print(" | LON: ");
-      Serial.println(robotLon, 5);
-    }
-  } else {
-    Serial.println("Error fetching Wi-Fi Location.");
-  }
-  http.end();
+// --- ULTRASONIC READ ---
+long getDistanceFast() {
+  digitalWrite(TRIG, LOW); delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH); delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  
+  long duration = pulseIn(ECHO, HIGH, 30000); 
+  if (duration == 0) return 400; 
+  return duration * 0.034 / 2;
 }
 
-void reconnect() {
-  while (!client.connected()) {
-    Serial.print("Attempting MQTT connection...");
-    String clientId = "ESP32Client-";
-    clientId += String(random(0xffff), HEX);
-    
-    if (client.connect(clientId.c_str())) {
-      Serial.println("connected");
-      client.subscribe(topic_control);
-    } else {
-      Serial.print("failed, rc=");
-      Serial.print(client.state());
-      Serial.println(" try again in 5 seconds");
-      delay(5000);
-    }
+// --- EVASION LOGIC ---
+void performEvasion() {
+  isEvading = true;
+  stopMotors();
+  Serial.println(">>> OBSTACLE DETECTED! SCANNING FOR BEST PATH... <<<");
+  
+  scanServo.write(160); delay(600); 
+  long leftDist = getDistanceFast(); delay(50);
+  leftDist = (leftDist + getDistanceFast()) / 2; 
+  
+  scanServo.write(20);  delay(600); 
+  long rightDist = getDistanceFast(); delay(50);
+  rightDist = (rightDist + getDistanceFast()) / 2; 
+  
+  scanServo.write(90);  delay(500);
+
+  if (leftDist < SAFE_DISTANCE && rightDist < SAFE_DISTANCE) { 
+    Serial.println("Boxed in! Reversing...");
+    moveBackward(); delay(600); turnRight(); delay(600); 
+  } else if (leftDist > rightDist) { 
+    Serial.println("Left is clearest. Turning Left.");
+    turnLeft(); delay(450); 
+  } else { 
+    Serial.println("Right is clearest. Turning Right.");
+    turnRight(); delay(450); 
   }
+  
+  stopMotors();
+  delay(100);
+
+  Serial.println("Path Clear. Resuming Forward!");
+  currentMotion = FORWARD; 
+  isEvading = false;
+  if (client.connected()) client.publish(topic_control, "forward"); 
 }
 
-////////////////////////////////////////////////////////
+// --- MQTT RECONNECT ---
+boolean reconnectMQTT() {
+  String clientId = "RescueBot-" + String(random(0xffff), HEX);
+  if (client.connect(clientId.c_str())) {
+    Serial.println("-> MQTT Connected!");
+    client.subscribe(topic_control);
+    return true;
+  }
+  return false;
+}
 
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  if (isEvading) return; 
+  if (isParalyzed) {
+    Serial.println("Command Ignored: Robot is paralyzed by a safety sensor!");
+    return;
+  }
+  
+  String cmd = "";
+  for (int i = 0; i < length; i++) cmd += (char)payload[i];
+  cmd.trim(); cmd.toLowerCase();
+
+  Serial.println("Received Command: " + cmd); 
+
+  if (cmd == "scan") {
+    Serial.println("Manual Scan Triggered!");
+    scanServo.write(160); delay(600);
+    scanServo.write(20);  delay(600);
+    scanServo.write(90);  delay(400);
+    return;
+  }
+
+  if ((cmd == "forward" || cmd == "fwd_left" || cmd == "fwd_right") && currentDistance <= SAFE_DISTANCE) {
+    Serial.println("Command REJECTED: Obstacle too close! Initiating Auto-Scan...");
+    performEvasion(); 
+    return;
+  }
+
+  if (cmd == "forward") currentMotion = FORWARD;
+  else if (cmd == "back") currentMotion = BACKWARD;
+  else if (cmd == "left") currentMotion = LEFT;
+  else if (cmd == "right") currentMotion = RIGHT;
+  else if (cmd == "fwd_left") currentMotion = FWD_LEFT;
+  else if (cmd == "fwd_right") currentMotion = FWD_RIGHT;
+  else if (cmd == "bwd_left") currentMotion = BWD_LEFT;
+  else if (cmd == "bwd_right") currentMotion = BWD_RIGHT;
+  else if (cmd == "auto_mode_on") currentMotion = FORWARD;
+  else if (cmd == "auto_mode_off") currentMotion = STOPPED;
+  else if (cmd == "light_on") digitalWrite(FLASHLIGHT_PIN, HIGH);
+  else if (cmd == "light_off") digitalWrite(FLASHLIGHT_PIN, LOW);
+  else if (cmd == "stop") currentMotion = STOPPED;
+}
+
+// --- SETUP ---
 void setup() {
   Serial.begin(115200);
+  delay(500);
+  Serial.println("\n--- SMART RESCUE BOT BOOTING ---");
 
-  Serial.println("SMART RESCUE BOT READY - INITIALIZING WIFI...");
-  setup_wifi();
-  client.setServer(mqtt_server, 1883);
-  client.setCallback(mqttCallback);
-
-  pinMode(IN1, OUTPUT);
-  pinMode(IN2, OUTPUT);
-  pinMode(IN3, OUTPUT);
-  pinMode(IN4, OUTPUT);
-
-  // Setup PWM channels for ESP32
-  ledcSetup(LEFT_CH1, freq, res);
-  ledcSetup(LEFT_CH2, freq, res);
-  ledcSetup(RIGHT_CH1, freq, res);
-  ledcSetup(RIGHT_CH2, freq, res);
-
-  ledcAttachPin(IN1, LEFT_CH1);
-  ledcAttachPin(IN2, LEFT_CH2);
-  ledcAttachPin(IN3, RIGHT_CH1);
-  ledcAttachPin(IN4, RIGHT_CH2);
-
-  pinMode(TRIG, OUTPUT);
-  pinMode(ECHO, INPUT);
-
+  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);
+  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);
   pinMode(GAS_PIN, INPUT);          
-  pinMode(FLAME_PIN, INPUT_PULLUP); 
+  pinMode(FLAME_PIN, INPUT_PULLUP);
+  pinMode(FLASHLIGHT_PIN, OUTPUT);
+  digitalWrite(FLASHLIGHT_PIN, LOW);
 
-  // --- SERVO INITIALIZATION ---
+  dht.begin();
+  stopMotors();
+
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);
   ESP32PWM::allocateTimer(2);
   ESP32PWM::allocateTimer(3);
-
+  
   scanServo.setPeriodHertz(50);
-  scanServo.attach(SERVO_PIN); 
-  scanServo.write(90);
+  scanServo.attach(SERVO_PIN, 500, 2400); 
+  
+  Serial.println("Testing Servo Power...");
+  scanServo.write(30); delay(600);
+  scanServo.write(150); delay(600);
+  scanServo.write(90); delay(600);
 
-  dht.begin();
-
-  // --- GAS CALIBRATION ---
-  calibrateGasSensor();
-
-  stopMotors();
-}
-
-void calibrateGasSensor() {
-  Serial.println(">>> CALIBRATING GAS SENSOR (STAY IN CLEAN AIR) <<<");
-  long total = 0;
-  int samples = 50;
-  for (int i = 0; i < samples; i++) {
-    total += analogRead(GAS_PIN);
-    delay(100);
-    if (i % 10 == 0) Serial.print(".");
+  Serial.print("Connecting to WiFi ");
+  WiFi.begin(ssid, password);
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 8000) { 
+    delay(500); Serial.print("."); 
   }
-  gasBaseline = total / samples;
-  gasFiltered = (float)gasBaseline;
-  Serial.println("\nCalibration Done!");
-  Serial.print("GAS BASELINE: ");
-  Serial.println(gasBaseline);
+  if (WiFi.status() == WL_CONNECTED) Serial.println(" Connected!");
+  else Serial.println(" Failed!");
+
+  client.setServer(mqtt_server, 1883);
+  client.setCallback(mqttCallback);
+
+  Serial.print("Calibrating Gas Sensor...");
+  long gasSum = 0;
+  for(int i=0; i<10; i++) {
+    gasSum += analogRead(GAS_PIN);
+    delay(200); Serial.print(".");
+  }
+  gasBaseline = gasSum / 10;
+  Serial.println("\nBaseline Gas: " + String(gasBaseline));
+  Serial.println("--- SYSTEM READY ---");
 }
 
-////////////////////////////////////////////////////////
-
+// --- MAIN LOOP ---
 void loop() {
   if (!client.connected()) {
-    reconnect();
+    if (millis() - lastMqttReconnectAttempt > 5000) {
+      lastMqttReconnectAttempt = millis();
+      reconnectMQTT();
+    }
+  } else {
+    client.loop();
   }
-  client.loop(); // Handle MQTT incoming messages and keepalive
 
-  // Get distance using the new, faster function
-  long distance = getDistanceFast(); 
+  if (millis() - lastPingTime > 50) {
+    currentDistance = getDistanceFast();
+    lastPingTime = millis();
+  }
 
-  // --- FAST SENSOR READS ---
-  int gasRaw = analogRead(GAS_PIN);
-  gasFiltered = (gasAlpha * gasRaw) + ((1.0 - gasAlpha) * gasFiltered);
-  int gasValueCalculated = (int)gasFiltered;
-  
+  int gasValue = analogRead(GAS_PIN);
   int flameValue = digitalRead(FLAME_PIN);
 
-  // --- NON-BLOCKING DHT READ ---
-  // The DHT11 is VERY slow. We only read it every 2 seconds to prevent lag.
-  if (millis() - lastDHTReadTime > 2000) {
+  // --- DHT READ WITH ERROR WARNING ---
+  if (millis() - lastDHTReadTime > 2500) {
     float t = dht.readTemperature();
     float h = dht.readHumidity();
     
-    if (!isnan(t) && !isnan(h)) {
-      currentTemp = t;
-      currentHum = h;
+    if (!isnan(t) && !isnan(h)) { 
+      currentTemp = t; 
+      currentHum = h; 
+    } else {
+      Serial.println("[WARNING] DHT sensor read failed! Check Pin 21 wiring or DHTTYPE.");
     }
     lastDHTReadTime = millis();
   }
 
-  // --- SEND DATA ---
-  if (millis() - lastDataSendTime > 500) {
-    printSensorData(distance, gasValueCalculated, flameValue, currentTemp, currentHum);
-    sendDataToApp(distance, gasValueCalculated, flameValue, currentTemp, currentHum);
+  // 1. DANGER DIAGNOSTICS
+  isParalyzed = false;
+  if (flameValue == LOW) {
+    stopMotors(); currentMotion = STOPPED; isParalyzed = true;
+  } else if (currentTemp > 50.0) {
+    stopMotors(); currentMotion = STOPPED; isParalyzed = true;
+  } else if (gasValue > gasBaseline + GAS_DANGER_SPIKE) {
+    stopMotors(); currentMotion = STOPPED; isParalyzed = true;
+  }
+
+  // 2. SERIAL MONITOR & APP SYNC
+  if (millis() - lastDataSendTime > 1000) {
+    if (!isParalyzed) {
+      Serial.println("\n[ SENSOR READINGS: ALL CLEAR ]");
+      Serial.print("Distance: "); Serial.print(currentDistance); Serial.println(" cm");
+      Serial.print("Gas PPM:  "); Serial.println(gasValue);
+      Serial.print("Temp/Hum: "); Serial.print(currentTemp, 1); Serial.print("C / "); Serial.print(currentHum, 1); Serial.println("%");
+    } else {
+      Serial.println("\n!!! ROBOT PARALYZED BY SAFETY SENSOR !!!");
+    }
+    
+    if (client.connected()) {
+      String payload = "{";
+      payload += "\"distance\":" + String(currentDistance) + ",";
+      payload += "\"gas\":" + String(gasValue) + ",";
+      payload += "\"fire\":" + String(flameValue == LOW ? 1 : 0) + ",";
+      payload += "\"temp\":" + String(currentTemp, 1) + ",";
+      payload += "\"hum\":" + String(currentHum, 1) + ",";
+      payload += "\"lat\":" + String(robotLat, 6) + ",";
+      payload += "\"lng\":" + String(robotLon, 6);
+      payload += "}";
+      client.publish(topic_sensors, payload.c_str());
+    }
     lastDataSendTime = millis();
   }
 
-  // --- SMART SAFETY CHECK ---
-  bool gasDanger = (gasValueCalculated > (gasBaseline * GAS_THRESHOLD_RATIO));
-  
-  if (gasDanger || flameValue == LOW || currentTemp > 45.0) {
-    if ((currentTemp > 45.0 && currentTemp < 100.0) || gasDanger || flameValue == LOW) {
-       Serial.println("DANGER DETECTED → STOP");
-       if (gasDanger) Serial.println(">>> GAS LEAK DETECTED! <<<");
-       stopMotors();
-       currentMotion = STOPPED; 
-       return; 
-    }
+  // 3. AUTO-EVASION 
+  if (!isParalyzed && currentDistance <= SAFE_DISTANCE && (currentMotion == FORWARD || currentMotion == FWD_LEFT || currentMotion == FWD_RIGHT)) {
+    performEvasion();
   }
 
-  // --- ANYTIME OBSTACLE AVOIDANCE ---
-  if (distance < SAFE_DISTANCE) {
-    Serial.println("Obstacle Detected! Decelerating...");
-    
-    // Smooth deceleration
-    for (int s = currentSpeed; s >= 0; s -= 50) {
-      if (s < 0) s = 0;
-      setMotorSpeed(s);
-      delay(50);
-    }
-    
-    stopMotors();
-    currentMotion = STOPPED;
-    delay(150); // Short pause to let physical momentum stop
-
-    // Look Left and Right
-    long leftDistance = checkLeft();
-    long rightDistance = checkRight();
-
-    // Decide where to go
-    if (leftDistance < SAFE_DISTANCE && rightDistance < SAFE_DISTANCE) {
-      Serial.println("Both sides blocked! Reversing...");
-      moveBackward();
-      delay(500);
-      turnRight();
-      delay(500);
-    } 
-    else if (leftDistance > rightDistance) {
-      Serial.println("Turning LEFT");
-      turnLeft();
-      delay(350);
-    } 
-    else {
-      Serial.println("Turning RIGHT");
-      turnRight();
-      delay(350);
-    }
-
-    stopMotors();
-    
-    // Automatically start moving forward into the clear space
-    currentMotion = FORWARD;
-    return;
+  // 4. NORMAL MOVEMENT
+  else if (!isEvading && !isParalyzed) {
+    if (currentMotion == FORWARD) moveForward();
+    else if (currentMotion == BACKWARD) moveBackward();
+    else if (currentMotion == LEFT) turnLeft();
+    else if (currentMotion == RIGHT) turnRight();
+    else if (currentMotion == FWD_LEFT) driveFwdLeft();
+    else if (currentMotion == FWD_RIGHT) driveFwdRight();
+    else if (currentMotion == BWD_LEFT) driveBwdLeft();
+    else if (currentMotion == BWD_RIGHT) driveBwdRight();
+    else stopMotors();
   }
-
-  // --- NORMAL MOVEMENT ---
-  if (currentMotion == FORWARD)
-    moveForward();
-  else if (currentMotion == BACKWARD)
-    moveBackward();
-  else
-    stopMotors();
-}
-
-////////////////////////////////////////////////////////
-//////////////// MQTT CALLBACK /////////////////////////
-////////////////////////////////////////////////////////
-
-void mqttCallback(char* topic, byte* payload, unsigned int length) {
-  String cmd = "";
-  for (int i = 0; i < length; i++) {
-    cmd += (char)payload[i];
-  }
-  cmd.trim();
-  cmd.toLowerCase();
-
-  Serial.print("MQTT Command received: ");
-  Serial.println(cmd);
-
-  if (cmd == "forward" || cmd == "go") {
-    currentMotion = FORWARD;
-  }
-  else if (cmd == "back" || cmd == "backward") {
-    currentMotion = BACKWARD;
-  }
-  else if (cmd == "left") {
-    turnLeft();
-    delay(300);
-    stopMotors();
-    currentMotion = STOPPED;
-  }
-  else if (cmd == "right") {
-    turnRight();
-    delay(300);
-    stopMotors();
-    currentMotion = STOPPED;
-  }
-  else if (cmd == "stop") {
-    currentMotion = STOPPED;
-    stopMotors();
-  }
-}
-
-////////////////////////////////////////////////////////
-//////////////// ULTRASONIC SENSOR /////////////////////
-////////////////////////////////////////////////////////
-
-// NEW OPTIMIZED DISTANCE FUNCTION
-long getDistanceFast() {
-  long total = 0;
-
-  // Reduced to 3 pings instead of 5 for much faster reflexes
-  for (int i = 0; i < 3; i++) {
-    digitalWrite(TRIG, LOW);
-    delayMicroseconds(2);
-
-    digitalWrite(TRIG, HIGH);
-    delayMicroseconds(10);
-    digitalWrite(TRIG, LOW);
-
-    // Reduced timeout to 20000 (~3.4 meters max) so the robot doesn't freeze waiting for lost echoes
-    long duration = pulseIn(ECHO, HIGH, 20000); 
-    long distance = duration * 0.034 / 2;
-
-    if (distance == 0 || distance > 400)
-      distance = 400;
-
-    total += distance;
-    delay(5); // Reduced delay between pings
-  }
-
-  return total / 3;
-}
-
-////////////////////////////////////////////////////////
-//////////////// SERVO SCANNING ////////////////////////
-////////////////////////////////////////////////////////
-
-long checkLeft() {
-  Serial.println("Looking Left...");
-  scanServo.write(150);
-  delay(500); // Sped up physical sweep
-  long d = getDistanceFast();
-  return d;
-}
-
-long checkRight() {
-  Serial.println("Looking Right...");
-  scanServo.write(30);
-  delay(600); // Sped up physical sweep
-  long d = getDistanceFast();
-  
-  // Return to center
-  scanServo.write(90);
-  delay(400); // Sped up center return
-  
-  return d;
-}
-
-////////////////////////////////////////////////////////
-//////////////// SENSOR DEBUG //////////////////////////
-////////////////////////////////////////////////////////
-
-void printSensorData(long d, int gas, int flame, float temp, float hum) {
-  Serial.println("------ SENSOR DATA ------");
-  Serial.print("Distance: "); Serial.println(d);
-  Serial.print("Gas: "); Serial.println(gas);
-  Serial.print("Flame: "); Serial.println(flame);
-  Serial.print("Temp: "); Serial.println(temp);
-  Serial.print("Humidity: "); Serial.println(hum);
-  Serial.print("LAT: "); Serial.print(robotLat, 5); Serial.print(" | LNG: "); Serial.println(robotLon, 5);
-  Serial.println("-------------------------");
-}
-
-////////////////////////////////////////////////////////
-//////////////// DATA TO APP ///////////////////////////
-////////////////////////////////////////////////////////
-
-void sendDataToApp(long d, int gas, int flame, float temp, float hum) {
-  if (!client.connected()) return;
-
-  // Map flame LOW to 0 (danger), HIGH to 1 (safe) for the app
-  int fireStatus = (flame == LOW) ? 1 : 0; 
-  
-  String payload = "{";
-  payload += "\"distance\":" + String(d) + ",";
-  payload += "\"gas\":" + String(gas) + ",";
-  payload += "\"fire\":" + String(fireStatus) + ",";
-  payload += "\"temp\":" + String(temp, 1) + ",";
-  payload += "\"hum\":" + String(hum, 1) + ",";
-  payload += "\"lat\":" + String(robotLat, 6) + ",";
-  payload += "\"lng\":" + String(robotLon, 6);
-  payload += "}";
-
-  client.publish(topic_sensors, payload.c_str());
-}
-
-////////////////////////////////////////////////////////
-//////////////// MOTOR CONTROL /////////////////////////
-////////////////////////////////////////////////////////
-
-void moveForward() {
-  ledcWrite(LEFT_CH1, 0);
-  ledcWrite(LEFT_CH2, currentSpeed);
-  ledcWrite(RIGHT_CH1, 0);
-  ledcWrite(RIGHT_CH2, currentSpeed);
-}
-
-void moveBackward() {
-  ledcWrite(LEFT_CH1, currentSpeed);
-  ledcWrite(LEFT_CH2, 0);
-  ledcWrite(RIGHT_CH1, currentSpeed);
-  ledcWrite(RIGHT_CH2, 0);
-}
-
-void turnLeft() {
-  ledcWrite(LEFT_CH1, currentSpeed);
-  ledcWrite(LEFT_CH2, 0);
-  ledcWrite(RIGHT_CH1, 0);
-  ledcWrite(RIGHT_CH2, currentSpeed);
-}
-
-void turnRight() {
-  ledcWrite(LEFT_CH1, 0);
-  ledcWrite(LEFT_CH2, currentSpeed);
-  ledcWrite(RIGHT_CH1, currentSpeed);
-  ledcWrite(RIGHT_CH2, 0);
-}
-
-void stopMotors() {
-  ledcWrite(LEFT_CH1, 0);
-  ledcWrite(LEFT_CH2, 0);
-  ledcWrite(RIGHT_CH1, 0);
-  ledcWrite(RIGHT_CH2, 0);
-}
-
-void setMotorSpeed(int speed) {
-  currentSpeed = speed;
-  if (currentMotion == FORWARD) moveForward();
-  else if (currentMotion == BACKWARD) moveBackward();
 }

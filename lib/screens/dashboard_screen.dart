@@ -178,7 +178,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
         // More aggressive breakpoint for modern phones
         final isMobileGrid = constraints.maxWidth < 650;
         final crossAxisCount = isMobileGrid ? 1 : 2;
-        final aspectRatio = isMobileGrid ? 3.0 : 1.2;
+        final aspectRatio = isMobileGrid ? 2.2 : 1.2;
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -220,6 +220,13 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                 iconEmoji: "🌡️", // Bulletproof
                 statusColor: provider.temperature > 50 ? AppTheme.dangerRed : AppTheme.neonBlue,
                 history: provider.tempHistory,
+              ),
+              SensorCard(
+                title: "HUMID",
+                value: provider.humidity.toStringAsFixed(1),
+                unit: "%",
+                iconEmoji: "💧", // Bulletproof
+                statusColor: provider.humidity > 80 ? AppTheme.warningYellow : AppTheme.neonBlue,
               ),
             ],
           ),

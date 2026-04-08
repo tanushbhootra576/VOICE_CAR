@@ -33,25 +33,20 @@ class MapViewer extends StatelessWidget {
 
     final latLng = LatLng(position.latitude, position.longitude);
 
-    return GestureDetector(
-      onTap: () => provider.openInGoogleMaps(),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.backgroundDark,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.neonBlue.withValues(alpha: 0.3)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: IgnorePointer(
-          // Partial ignore to let the GestureDetector catch the tap, 
-          // while still allowing the marker layer to be drawn.
-          ignoring: false, 
-          child: FlutterMap(
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.backgroundDark,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.neonBlue.withValues(alpha: 0.3)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          FlutterMap(
             options: MapOptions(
               initialCenter: latLng,
               initialZoom: 16.0,
-              // Disable interactions to ensure the GestureDetector catches the tap easily
-              interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+              interactionOptions: const InteractionOptions(flags: InteractiveFlag.all),
             ),
             children: [
               TileLayer(
@@ -61,7 +56,7 @@ class MapViewer extends StatelessWidget {
               RichAttributionWidget(
                 attributions: [
                   TextSourceAttribution(
-                    'OpenStreetMap contributors',
+                    'OpenStreetMap',
                     onTap: () => launchUrl(Uri.parse('https://openstreetmap.org/copyright')),
                   ),
                 ],
@@ -89,7 +84,23 @@ class MapViewer extends StatelessWidget {
               ),
             ],
           ),
-        ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Material(
+              color: Colors.transparent,
+              child: IconButton(
+                icon: const Icon(Icons.open_in_new),
+                color: AppTheme.neonBlue,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppTheme.backgroundDark.withValues(alpha: 0.8),
+                ),
+                onPressed: () => provider.openInGoogleMaps(),
+                tooltip: 'Open in Google Maps',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
